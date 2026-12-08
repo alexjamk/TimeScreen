@@ -1,7 +1,7 @@
 # TimeScreen Control - Python Dependencies
 
 # Password hashing (strong security)
-bcrypt>=5.0.0,<6
+bcrypt>=5.1.0,<6
 # 12.3.0 fixes multiple 2026 parser memory-safety and decompression DoS issues.
 Pillow>=12.3.0,<13
 
