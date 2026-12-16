@@ -1,5 +1,9 @@
 #define MyAppName "TimeScreen Control"
-#define MyAppVersion "3.9"
+#ifdef NativeBuild
+#define MyAppVersion "4.0.0-beta.4"
+#else
+#define MyAppVersion "3.10"
+#endif
 #define MyAppPublisher "Alex"
 #define MyAppExeName "TimeScreenControl.exe"
 #define ServiceName "TimeScreenControl"
@@ -22,7 +26,11 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=..\dist\Installer
 OutputBaseFilename=TimeScreenControl-Setup-{#MyAppVersion}
+#ifdef NativeBuild
+SetupIconFile=..\native\assets\TimeScreen.ico
+#else
 SetupIconFile=..\src\resources\icon.ico
+#endif
 UninstallDisplayIcon={app}\{#MyAppExeName}
 LicenseFile=..\..\LICENSE
 Compression=lzma2/ultra64
@@ -38,24 +46,42 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Dirs]
 Name: "{commonappdata}\TimeScreen"
 
 [Files]
+#ifdef NativeBuild
+Source: "..\native\assets\TimeScreen.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\native\assets\aurora.png"; DestDir: "{app}"; Flags: ignoreversion
+#ifndef RuntimeDLL
+#error Specify /DRuntimeDLL=path-to-x64-vcruntime140.dll
+#endif
+Source: "{#RuntimeDLL}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#RuntimeDLL}"; DestDir: "{app}\TimeScreenService"; Flags: ignoreversion
+Source: "..\native\target\release\timescreen.exe"; DestDir: "{app}"; DestName: "TimeScreenControl.exe"; Flags: ignoreversion
+Source: "..\native\target\release\timescreen.exe"; DestDir: "{app}\TimeScreenService"; DestName: "TimeScreenService.exe"; Flags: ignoreversion
+Source: "..\native\README.md"; DestDir: "{app}"; Flags: ignoreversion
+#else
 Source: "{#ReleaseDir}\TimeScreenControl.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ReleaseDir}\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#ReleaseDir}\TimeScreenService\*"; DestDir: "{app}\TimeScreenService"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#ReleaseDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
+#endif
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\TimeScreenService"
 Type: filesandordirs; Name: "{app}\_internal"
 
+#ifdef NativeBuild
+#define ShortcutIcon "TimeScreen.ico"
+#else
+#define ShortcutIcon MyAppExeName
+#endif
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#ShortcutIcon}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#ShortcutIcon}"; Tasks: desktopicon
 
 [Registry]
 ; Since 3.9 the service starts the timer only in the active controlled user's
@@ -72,6 +98,9 @@ Filename: "{sys}\sc.exe"; Parameters: "delete {#ServiceName}"; Flags: runhidden 
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM TimeScreenControl.exe"; Flags: runhidden waituntilterminated; RunOnceId: "StopTimeScreenGui"
 
 [UninstallDelete]
+#ifdef NativeBuild
+Type: files; Name: "{app}\Update-*.exe"
+#endif
 Type: filesandordirs; Name: "{commonappdata}\TimeScreen"
 
 [Code]
@@ -221,7 +250,26 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+#ifdef NativeBuild
+var
+  CheckResult: Integer;
+#endif
 begin
+#ifdef NativeBuild
+  if FileExists(ExpandConstant('{commonappdata}\TimeScreen\pc_config.json')) or
+     FileExists(ExpandConstant('{commonappdata}\TimeScreen\integrity.key')) then
+  begin
+    ExtractTemporaryFile('vcruntime140.dll');
+    ExtractTemporaryFile('TimeScreenControl.exe');
+    if not RunHidden(ExpandConstant('{tmp}\TimeScreenControl.exe'), '--check-config', CheckResult)
+       or (CheckResult <> 0) then
+    begin
+      Result := 'Не удалось прочитать настройки предыдущей версии. Служба не остановлена. ' +
+        'Проверьте настройки в старой версии и повторите обновление.';
+      Exit;
+    end;
+  end;
+#endif
   if StopPreviousInstallation then
     Result := ''
   else
